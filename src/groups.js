@@ -22,7 +22,7 @@ function parseGroupListTR(rows){const h=grpHdrTR(rows),H=(rows[h]||[]).map(c=>up
   const isPh=v=>/^\+?[\d\s()-]{10,}$/.test(String(v||'').trim())&&String(v).replace(/\D/g,'').length>=10;
   let pc=-1;{let best=0;H.forEach((t,i)=>{if(t&&i!==ni-2)return;const n=data.filter(r=>isPh(r[i])).length;if(n>best){best=n;pc=i}})}
   const out={code:'',hotels:[],guests:[]};const cell=(r,i)=>i>=0&&r[i]!=null?String(r[i]).replace(/\s+/g,' ').trim():'';
-  rows.slice(0,h).forEach(r=>{const L=(r||[]).map(c=>String(c||'').trim()).filter(Boolean).join(' ');if(L&&!out.code&&!/^\d+\.?$/.test(L))out.code=L});
+  rows.slice(0,h).forEach(r=>{const L=(r||[]).map(c=>String(c||'').trim()).filter(Boolean).join(' ');if(L&&!out.code&&!/^\d+\.?$/.test(L)&&L.length<=40&&!/Фамилия|Комментари|Номер|Ваучер|Adı|Soyadı|Doğum/i.test(L))out.code=L});
   let fam=null;
   rows.slice(h+1).forEach(r=>{r=r||[];const L=r.map(c=>String(c==null?'':c).trim()).filter(Boolean).join(' ');if(!L)return;
     const hs=L.match(/^(\d{1,2}\.\d{1,2})\s*-\s*(\d{1,2}\.\d{1,2})\s*(?:-\s*|\s+)([A-ZÇĞİÖŞÜa-z].*)$/);if(hs){out.hotels.push(`${hs[1]}–${hs[2]} ${hs[3].split(/\s{2,}|[А-Яа-яЁё]/)[0].replace(/[\s\-–]+$/,'').replace(/\s+\d{1,2}$/,'').trim()}`);return}
@@ -187,3 +187,13 @@ function refSave(del){const {tid,i,g,pkg,fam,all}=REF;const who=ROLE==='guide'?(
   const idx=[i,...(all?fam.map(o=>o.j):[])];idx.forEach(j=>saveTM(tid+'|ref|'+j,del?null:Object.assign({g,at,by:who},pkg?{pkg}:{})));
   toast(del?'Убрано':`🤝 ${g}${pkg?' · '+pkg:''}: ${idx.length>1?idx.length+' гостя':TOURS[tid].gx[i].n}`);refClose();tourRefresh()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&REF)refClose()});
+
+/* ---------- the organizer: the guide who rides with these guests all week (named in the group list file) ----------
+   the airport guide sees on the arrival (and departure) card whose guests he is bringing */
+let ORGI=null,ORGI_AT=0,ORGI_N=-1;var ORGS={};// a guide gets the organizers of his own transfer guests from the server (he has no other buses' lists)
+function orgIndex(){const T=tours();const n=T.reduce((a,t)=>a+(t.gx||[]).length,0);if(ORGI&&n===ORGI_N&&Date.now()-ORGI_AT<60000)return ORGI;
+  const M=new Map();Object.entries(ORGS||{}).forEach(([k,o],i)=>M.set(k,{id:'org:'+o.bus+'|'+o.guide,bus:o.bus,guide:o.guide,kok:o.kok}));T.forEach(t=>(t.gx||[]).forEach(x=>{if(!x.gone&&x.n)M.set(fdKey(x.n),t)}));ORGI=M;ORGI_AT=Date.now();ORGI_N=n;return M}
+function orgsOfGroup(g){let M;try{M=orgIndex()}catch(e){return []}const C=new Map();(g.p||[]).forEach(p=>{const t=p&&p[1]&&M.get(fdKey(p[1]));if(t){const c=C.get(t.id)||{t,n:0};c.n++;C.set(t.id,c)}});return [...C.values()].sort((a,b)=>b.n-a.n)}
+function orgHtml(g){const O=orgsOfGroup(g);if(!O.length)return '';
+  return `<div class="org">👤 Организатор: ${O.map(o=>{const gs=gSplit(o.t.guide);const ph=gs.map(x=>gPhone(x)).find(Boolean)||'';
+    return `<b>${esc(gs.join(' + ')||o.t.guide||o.t.bus)}</b>${ph?` <a href="tel:${esc(ph.replace(/[^\d+]/g,''))}">📞 ${esc(ph)}</a>`:''} <span class="hint">🚌 ${esc(o.t.bus||'')} · ${o.n} чел.</span>`}).join(' · ')}</div>`}

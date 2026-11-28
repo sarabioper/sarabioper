@@ -186,7 +186,22 @@ export default async (req) => {
     if (kind === "acct" && auth.role !== "admin") return forbidden();
     const data = (await s.get("state/" + d + "/" + kind, { type: "json" })) || {};
     if (me) {
-      if (kind === "tours") return json({ data: toursForGuide(data, me) });
+      if (kind === "tours") {
+        // the organizers of the guests in his own transfers (yesterday..tomorrow): whose bus they go on — names of buses and guides only
+        const fk = (n) => String(n || "").toLocaleUpperCase("tr").replace(/İ/g, "I").replace(/Ş/g, "S").replace(/Ğ/g, "G").replace(/Ü/g, "U").replace(/Ö/g, "O").replace(/Ç/g, "C").replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().split(" ").sort().join(" ");
+        const want = new Set();
+        const t0 = Date.parse(istanbulNow().date);
+        for (const k of [-1, 0, 1]) {
+          const iso = new Date(t0 + k * 864e5).toISOString().slice(0, 10);
+          const day = await s.get("day/" + iso.slice(8, 10) + "." + iso.slice(5, 7), { type: "json" }).catch(() => null);
+          if (!day) continue;
+          const mine = dayForGuide(day, me);
+          for (const g of [...(mine.arr || []), ...(mine.dep || [])]) for (const p of g.p || []) if (p && p[1]) want.add(fk(p[1]));
+        }
+        const orgs = {};
+        if (want.size) for (const t of Object.values(data)) { if (!t || !t.gx) continue; for (const x of t.gx) if (x && !x.gone && want.has(fk(x.n))) orgs[fk(x.n)] = { bus: t.bus || "", guide: t.guide || "", kok: t.kok || "" }; }
+        return json({ data: toursForGuide(data, me), orgs });
+      }
       if (kind === "reports") return json({ data: Object.fromEntries(Object.entries(data).filter(([, r]) => r && sameGuide(r.author, me))) });
       // a guide gets his own phone and only the NAMES of the other guides (to mark who brought a guest)
       if (kind === "guides") return json({ data: Object.fromEntries(Object.entries(data).filter(([n]) => n !== "~off" && sameGuide(n, me))), names: Object.keys(data).filter((n) => n[0] !== "~") });

@@ -39,7 +39,7 @@ function saveTour(id,obj){if(obj)TOURS[id]=obj;else delete TOURS[id];store.set('
 function saveTM(key,v){if(v)TM[key]=v;else delete TM[key];store.set('tourmarks',TM);tLastSave=Date.now();mSaveQ[key]=v||null;clearTimeout(mSaveT);mSaveT=setTimeout(()=>{const q=mSaveQ;mSaveQ={};tPut('tourmarks',q)},300)}
 async function pullTours(force){if(!SERVER)return;if(!force&&($('#v-tours').hidden||Date.now()-tLastSave<8000))return;if(force==='sync'&&Date.now()-tLastSave<8000)return;
   try{const [a,b]=await Promise.all([api('GET','/api/state?d=00.00&kind=tours'),api('GET','/api/state?d=00.00&kind=tourmarks')]);
-    const s1=JSON.stringify(TOURS),s2=JSON.stringify(TM);TOURS=a.data||{};TM=b.data||{};
+    const s1=JSON.stringify(TOURS),s2=JSON.stringify(TM);TOURS=a.data||{};TM=b.data||{};if(a.orgs){ORGS=a.orgs;ORGI=null}
     if(JSON.stringify(TOURS)!==s1||JSON.stringify(TM)!==s2||force){store.set('tours',TOURS);store.set('tourmarks',TM);if(!tEdit&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#tourList')))tourRefresh()}}catch(e){}}
 
 
@@ -248,7 +248,7 @@ function parseTourSheet(rows,name){
   t.days=t.days.filter(d=>d.s.length);return t.days.length?t:null}
 // the same program uploaded again (same guides, same first day) replaces the old one and keeps its guest list and id
 function upsertTour(t){const k=x=>[nk(x.guide||''),nk(x.kok||''),(x.days[0]||{}).d].join('|');let old=tours().find(o=>o.days&&o.days.length&&k(o)===k(t)&&(!t.bus||!o.bus||nk(o.bus)===nk(t.bus)));
-  if(!old){const s0=Date.parse((t.days[0]||{}).d);old=tours().find(o=>o.fromList&&Math.abs(Date.parse(o.days[0].d)-s0)<=3*864e5&&gSplit(t.guide).some(g=>gOfTour(o,g)))}
+  if(!old){const s0=Date.parse((t.days[0]||{}).d);old=tours().find(o=>o.fromList&&Math.abs(Date.parse(o.days[0].d)-s0)<=3*864e5&&(gSplit(t.guide).some(g=>gOfTour(o,g))||typeof personScore==='function'&&personScore(t.guide,o)>=0.9))}
   if(old&&old.fromList)t.bus=t.bus||old.bus;
   if(old){t=Object.assign({},t,{id:old.id,bus:t.bus||old.bus,name:t.name||old.name,plate:old.plate||t.plate,driver:old.driver||t.driver,dphone:old.dphone||t.dphone,hotel:old.hotel||t.hotel,guests:old.guests,gx:old.gx,gcode:old.gcode,ghotels:old.ghotels,plist:old.plist})}delete t.fromList;
   if(!t.bus)t.bus=String(t.guide||'').split(/[\s/]+/)[0]||'?';saveTour(t.id,t);return t}

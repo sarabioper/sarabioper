@@ -1,8 +1,8 @@
 /* ---------- many group lists at once: each file finds its own bus (guide name in the file name, dates), with warnings ---------- */
 // "01.11 BAYRAM ALİM 3. GRUP.xlsx" -> date 01.11, name BAYRAM ALİM, group 3
 function fileMeta(fn){const base=fn.replace(/\.[^.]+$/,'').replace(/\(\d+\)/g,' ');
-  const dm=base.match(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/);const gm=base.match(/(\d+)\s*\.?\s*GRUP/i);
-  const name=base.replace(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/,' ').replace(/\d+\s*\.?\s*GRUP/i,' ').replace(/\b(ABİ|ABI|ABLA|HOCA|BEY|GRUP|GRUBU|KOPYA|COPY|LISTE|LİSTE)\b/gi,' ').replace(/[+_\-.,]+/g,' ').replace(/\s+/g,' ').trim();
+  const dm=base.match(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/);const gm=base.match(/(\d+)\s*[._]?\s*_?\s*GRUP/i);
+  const name=base.replace(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/,' ').replace(/\d+\s*[._]?\s*_?\s*GRUP/i,' ').replace(/\b(ABİ|ABI|ABLA|HOCA|BEY|GRUP|GRUBU|KOPYA|COPY|LISTE|LİSTE)\b/gi,' ').replace(/[+_\-.,]+/g,' ').replace(/\s+/g,' ').trim();
   return {date:dm?{d:dm[1].padStart(2,'0'),m:dm[2].padStart(2,'0')}:null,group:gm?+gm[1]:null,name}}
 const nameToks=s=>String(s||'').split(/[\s/+]+/).map(nk).filter(t=>t.length>=3);
 function nameScore(a,b){const A=nameToks(a),B=nameToks(b);if(!A.length||!B.length)return 0;
@@ -14,7 +14,9 @@ function nameScore(a,b){const A=nameToks(a),B=nameToks(b);if(!A.length||!B.lengt
 const persons=s=>String(s||'').split(/\s*[+/&,]\s*|\s+VE\s+/i).map(x=>nameToks(x)).filter(x=>x.length);
 function personScore(file,t){const F=persons(file);const B=[...persons(t.guide),...persons(t.kok)];if(!F.length||!B.length)return 0;
   const fm=(a,b)=>{const s=sim(a,b);return a===b||(a.length>=4&&b.length>=4&&(a.startsWith(b)||b.startsWith(a)))?1:s};
-  const per=F.map(p=>Math.max(...B.map(q=>{const f=fm(p[0],q[0]);if(f<0.85)return 0;return p[1]&&q[1]?(fm(p[1],q[1])>=0.85?1:0.9):0.92})));
+  // the same surname is the same person even when the first name is spelt differently (KEMRAN EYUP ~ KAMURAN EYYÜP);
+  // a different surname is a different person even with the same first name (KAMURAN EYYÜP ≠ KAMURAN MUSTAFAGÜL)
+  const per=F.map(p=>Math.max(...B.map(q=>{const f=fm(p[0],q[0]);if(p[1]&&q[1]){const l=fm(p[1],q[1]);return l>=0.85?(f>=0.6?1:0):0}return f>=0.85?0.92:0})));
   return per.every(x=>x>0)?per.reduce((a,b)=>a+b,0)/per.length:0}
 function tourScore(meta,t){const base=Math.max(personScore(meta.name,t),nameScore(meta.name,t.guide),nameScore(meta.name,t.kok),nameScore(meta.name,t.bus));
   // the group number only helps a name that already fits; alone it proves nothing
@@ -24,7 +26,8 @@ function grpDates(P,meta){const top=k=>{const c={};P.guests.map(x=>x[k]).filter(
   const y=String(new Date().getFullYear());let a=top('ad');if(!a&&meta.date)a=`${y}-${meta.date.m}-${meta.date.d}`;let b=top('rd');
   if(a&&(!b||b<a||Date.parse(b)-Date.parse(a)>20*864e5))b=isoAdd(a,6);return {a,b}}
 // a bus far from the group's dates is not this group's bus, even with the same guide
-function dateFits(t,D){if(!D.a)return true;const s=t.days[0].d,e=t.days[t.days.length-1].d;return Date.parse(s)-Date.parse(D.a)<=4*864e5&&Date.parse(D.a)-Date.parse(e)<=0}
+// the program starts on the arrival day or up to 4 days later (a bus that started days before the guests arrived is another group)
+function dateFits(t,D){if(!D.a)return true;const s=t.days[0].d;const d=(Date.parse(s)-Date.parse(D.a))/864e5;return d>=-1&&d<=4}
 // no program loaded yet: the bus is made from the list itself (guides from the file name, days from arrival to return)
 function busFromList(it){const D=grpDates(it.P,it.meta);const ppl=String(it.meta.name||'').split(/\s*[+&,]\s*|\s+VE\s+/i).map(x=>x.trim()).filter(Boolean);
   const a=D.a||isoToday(),b=D.b||isoAdd(a,6);const days=[];for(let d=a;d<=b&&days.length<15;d=isoAdd(d,1))days.push({d,s:[]});
@@ -68,5 +71,10 @@ function renderGroupImport(){const el=gimpEl();if(!el)return;if(!GIMP){el.hidden
   el.querySelectorAll('[data-gisel]').forEach(s=>s.onchange=()=>{GIMP.items[+s.dataset.gisel].tid=s.value;GIMP.items[+s.dataset.gisel].score=1;renderGroupImport()});
   $('#giCancel').onclick=()=>{GIMP=null;renderGroupImport()};
   $('#giGo').onclick=()=>{const warned=ok.filter(it=>it.warn.length);if(warned.length&&!confirm(T('Есть предупреждения')+` (${warned.length}). `+T('Всё равно загрузить?')))return;
-    const msgs=ok.map(it=>{const t=it.tid==='__new'?busFromList(it):JSON.parse(JSON.stringify(TOURS[it.tid]));t.ghotels=t.ghotels||[];const M=applyGuests(t,it.P);saveTour(t.id,t);return `${t.bus}: ${it.tid==='__new'?'новый автобус, ':''}${mergeMsg(M,it.P.guests.length)}`});
+    const msgs=ok.map(it=>{const t=it.tid==='__new'?busFromList(it):JSON.parse(JSON.stringify(TOURS[it.tid]));t.ghotels=t.ghotels||[];const M=applyGuests(t,it.P);saveTour(t.id,t);
+      // the same list put earlier into a wrong bus (other dates): taken out of there
+      const K=new Set(it.P.guests.map(x=>fdKey(x.n)));const D=grpDates(it.P,it.meta);let moved='';
+      tours().forEach(o=>{if(o.id===t.id||!(o.gx||[]).length||dateFits(o,D))return;const live=o.gx.filter(x=>!x.gone);const same=live.filter(x=>K.has(fdKey(x.n))).length;
+        if(same>=Math.max(3,live.length*0.8)){const c=JSON.parse(JSON.stringify(o));c.gx=[];c.guests=[];c.gcode='';c.ghotels=[];c.plist=null;saveTour(c.id,c);moved=` (убран из автобуса ${o.bus} — он был там по ошибке)`}});
+      return `${t.bus}: ${it.tid==='__new'?'новый автобус, ':''}${mergeMsg(M,it.P.guests.length)}${moved}`});
     toast(`Списки загружены: ${msgs.join(' · ')}`);GIMP=null;renderGroupImport();renderTours()}}

@@ -771,6 +771,7 @@ article.flight.open{border-bottom-left-radius:0;border-bottom-right-radius:0;mar
 .slf-cart{border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:grid;gap:4px;background:var(--sunk)}.slf-l{display:grid;grid-template-columns:1fr auto 90px;gap:8px;align-items:center;font-size:14px}.slf-l .n{text-align:right}.slf-l.tot{border-top:1px solid var(--line);padding-top:6px;font-size:17px}
 .slf-q2{display:flex;align-items:center;gap:6px}.slf-q2 .btn{min-width:30px;padding:2px 8px}.slf-go{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.slf-go .btn{flex:1 1 auto}.slf-pw{margin-left:auto}.slf-pw select{font:inherit;padding:3px}
 #tkPrint{display:none}
+.org{font-size:13px;margin:4px 0 6px;padding:5px 8px;border-radius:8px;background:color-mix(in srgb,var(--accent,#c8931a) 14%,transparent);flex-basis:100%}.org b{font-weight:700}
 .slf-pr{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:13px;color:var(--muted)}.slf-pr input{width:70px;font:inherit;font-size:15px;font-weight:700;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}.slf-pr.chg input{border-color:var(--warn,#E8A317)}.slf-pr i{font-style:normal;font-weight:700;color:var(--warn,#b07a00)}.sl-disc{font-weight:700;color:var(--warn,#b07a00)}
 #acctBox{display:grid;gap:12px}.ac-th{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.ac-th h2{margin:0;flex:1}.ac-yrs{display:flex;gap:4px}.ac-yrs .on{background:var(--accent,#b8860b);color:#111}
 .ac-in{color:var(--ok,#2E9E5B)}.ac-out{color:var(--crit,#C2392E)}.ac-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.ac-kpi .kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:2px}.ac-kpi .kpi b{font-size:22px}.ac-kpi.sm .kpi b{font-size:17px}
@@ -2983,7 +2984,7 @@ function renderBoard(){
         <div class="fl-head"><span class="fl-code">${esc([...f.codes].join(' / '))}</span><span class="fl-from">${esc(CITY[f.org]||f.org||'город вылета не указан')}</span>
         ${f.to==='GZP'?'<span class="chip gzp">Аэропорт Газипаша</span>':terms.map(t=>{const bad=t&&f.org&&t!==expected;const ok=bad&&f.groups.some(g=>g.term===t&&termOk(g.fl,t));const soft=bad&&!ok&&expected==='İÇ';return `<span class="chip term ${bad&&!ok&&!soft||!t?'bad':''}">${termLbl(t)}${bad&&!ok?(soft?' ?':' ⚠'):''}</span>`}).join('')}</div>
         <button type="button" class="fl-toggle" data-fk="${esc(f.key)}" aria-expanded="${open}">👥 ${open?'Скрыть гостей':'Гости'} · ${doneG}/${totG} ${open?'▴':'▾'}</button>
-        ${gs.map(g=>{const mc=metCount(g),mo=marked(g,'o');return `<div class="grp"><span class="h">${esc(g.h)} <span class="op">${esc(g.op)}</span>${g.manual?' <span class="chip man">✍ вручную</span>':''}${g.reassigned?` <span class="chip man" title="${esc(g.rgWhy||'')}">🔄 было: ${esc(g.g0||'—')}${g.v0&&g.v0!==g.v?' · '+esc(g.v0):''}</span>`:''}${mo?` <span class="met">офис ✓ ${mo}/${groupTotal(g)}</span>`:''}${mc?` <span class="met gm">гид ✓ ${mc}/${groupTotal(g)}</span>`:''}${g.note?` <span class="op">· ${esc(g.note)}</span>`:''}</span><span class="chip">${esc(g.v||'нет машины')}</span><span class="px">${g.pax} чел</span></div>`}).join('')}
+        ${gs.map(g=>{const mc=metCount(g),mo=marked(g,'o');return `<div class="grp"><span class="h">${esc(g.h)} <span class="op">${esc(g.op)}</span>${g.manual?' <span class="chip man">✍ вручную</span>':''}${g.reassigned?` <span class="chip man" title="${esc(g.rgWhy||'')}">🔄 было: ${esc(g.g0||'—')}${g.v0&&g.v0!==g.v?' · '+esc(g.v0):''}</span>`:''}${mo?` <span class="met">офис ✓ ${mo}/${groupTotal(g)}</span>`:''}${mc?` <span class="met gm">гид ✓ ${mc}/${groupTotal(g)}</span>`:''}${g.note?` <span class="op">· ${esc(g.note)}</span>`:''}</span><span class="chip">${esc(g.v||'нет машины')}</span><span class="px">${g.pax} чел</span>${orgHtml(g)}</div>`}).join('')}
       </div>
       <div class="side">
         <span class="status ${st.k}"><span class="dot"></span>${st.lbl}</span>${liveNote(f)}
@@ -3446,7 +3447,7 @@ function paxRows(g,kind,L,ro){
   if(ro)return `<div class="counter"><output>${n} / ${g.pax}</output><span class="hint">без имён</span></div>`;
   return `<div class="counter"><button type="button" data-cnt="${g.id}|-1${lp}" aria-label="Минус">−</button><output>${n} / ${g.pax}</output><button type="button" data-cnt="${g.id}|1${lp}" aria-label="Плюс">+</button>${kind==='arr'?'<span class="hint">без имён</span>':''}</div>`;
 }
-function grpHtml(t,ro){return t.groups.map(x=>{const d=marked(x,t.L),n=groupTotal(x);return `<div class="tgrp"><div class="gh"><span><b>${esc(t.kind==='arr'?x.h:normFl(x.fl)+' '+x.t)}</b> <span class="hint">${esc(x.op||'')} · ${x.pax} чел</span></span><span style="display:flex;gap:8px;align-items:center"><span class="bar"><i style="width:${n?Math.round(d/n*100):0}%"></i></span><span class="num">${d}/${n}</span></span></div>${paxRows(x,t.kind,t.L,ro)}</div>`}).join('')}
+function grpHtml(t,ro){return t.groups.map(x=>{const d=marked(x,t.L),n=groupTotal(x);return `<div class="tgrp"><div class="gh"><span><b>${esc(t.kind==='arr'?x.h:normFl(x.fl)+' '+x.t)}</b> <span class="hint">${esc(x.op||'')} · ${x.pax} чел</span></span><span style="display:flex;gap:8px;align-items:center"><span class="bar"><i style="width:${n?Math.round(d/n*100):0}%"></i></span><span class="num">${d}/${n}</span></span></div>${orgHtml(x)}${paxRows(x,t.kind,t.L,ro)}</div>`}).join('')}
 function guideStrip(t){
   const vs=[...new Set(t.groups.map(g=>g.v).filter(Boolean))];
   return `<div class="gstrip"><span class="gs-name">${esc(t.guide||'гид не указан')}</span><span class="gs-ph">${gPhone(t.guide)?`<a class="tel" href="tel:${esc(gPhone(t.guide).replace(/\s/g,''))}">${esc(gPhone(t.guide))}</a>`:'<span class="hint">телефон гида не указан</span>'}</span>${vs.map(v=>{const a=assign[v]||{};return `<span class="gs-veh"><b>${esc(v)}</b>${a.plate?' · '+esc(a.plate):''} ${dTag(a)}</span>`}).join('')}</div>`;
@@ -4095,7 +4096,7 @@ function saveTour(id,obj){if(obj)TOURS[id]=obj;else delete TOURS[id];store.set('
 function saveTM(key,v){if(v)TM[key]=v;else delete TM[key];store.set('tourmarks',TM);tLastSave=Date.now();mSaveQ[key]=v||null;clearTimeout(mSaveT);mSaveT=setTimeout(()=>{const q=mSaveQ;mSaveQ={};tPut('tourmarks',q)},300)}
 async function pullTours(force){if(!SERVER)return;if(!force&&($('#v-tours').hidden||Date.now()-tLastSave<8000))return;if(force==='sync'&&Date.now()-tLastSave<8000)return;
   try{const [a,b]=await Promise.all([api('GET','/api/state?d=00.00&kind=tours'),api('GET','/api/state?d=00.00&kind=tourmarks')]);
-    const s1=JSON.stringify(TOURS),s2=JSON.stringify(TM);TOURS=a.data||{};TM=b.data||{};
+    const s1=JSON.stringify(TOURS),s2=JSON.stringify(TM);TOURS=a.data||{};TM=b.data||{};if(a.orgs){ORGS=a.orgs;ORGI=null}
     if(JSON.stringify(TOURS)!==s1||JSON.stringify(TM)!==s2||force){store.set('tours',TOURS);store.set('tourmarks',TM);if(!tEdit&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#tourList')))tourRefresh()}}catch(e){}}
 
 
@@ -4304,7 +4305,7 @@ function parseTourSheet(rows,name){
   t.days=t.days.filter(d=>d.s.length);return t.days.length?t:null}
 // the same program uploaded again (same guides, same first day) replaces the old one and keeps its guest list and id
 function upsertTour(t){const k=x=>[nk(x.guide||''),nk(x.kok||''),(x.days[0]||{}).d].join('|');let old=tours().find(o=>o.days&&o.days.length&&k(o)===k(t)&&(!t.bus||!o.bus||nk(o.bus)===nk(t.bus)));
-  if(!old){const s0=Date.parse((t.days[0]||{}).d);old=tours().find(o=>o.fromList&&Math.abs(Date.parse(o.days[0].d)-s0)<=3*864e5&&gSplit(t.guide).some(g=>gOfTour(o,g)))}
+  if(!old){const s0=Date.parse((t.days[0]||{}).d);old=tours().find(o=>o.fromList&&Math.abs(Date.parse(o.days[0].d)-s0)<=3*864e5&&(gSplit(t.guide).some(g=>gOfTour(o,g))||typeof personScore==='function'&&personScore(t.guide,o)>=0.9))}
   if(old&&old.fromList)t.bus=t.bus||old.bus;
   if(old){t=Object.assign({},t,{id:old.id,bus:t.bus||old.bus,name:t.name||old.name,plate:old.plate||t.plate,driver:old.driver||t.driver,dphone:old.dphone||t.dphone,hotel:old.hotel||t.hotel,guests:old.guests,gx:old.gx,gcode:old.gcode,ghotels:old.ghotels,plist:old.plist})}delete t.fromList;
   if(!t.bus)t.bus=String(t.guide||'').split(/[\s/]+/)[0]||'?';saveTour(t.id,t);return t}
@@ -4410,7 +4411,7 @@ function parseGroupListTR(rows){const h=grpHdrTR(rows),H=(rows[h]||[]).map(c=>up
   const isPh=v=>/^\+?[\d\s()-]{10,}$/.test(String(v||'').trim())&&String(v).replace(/\D/g,'').length>=10;
   let pc=-1;{let best=0;H.forEach((t,i)=>{if(t&&i!==ni-2)return;const n=data.filter(r=>isPh(r[i])).length;if(n>best){best=n;pc=i}})}
   const out={code:'',hotels:[],guests:[]};const cell=(r,i)=>i>=0&&r[i]!=null?String(r[i]).replace(/\s+/g,' ').trim():'';
-  rows.slice(0,h).forEach(r=>{const L=(r||[]).map(c=>String(c||'').trim()).filter(Boolean).join(' ');if(L&&!out.code&&!/^\d+\.?$/.test(L))out.code=L});
+  rows.slice(0,h).forEach(r=>{const L=(r||[]).map(c=>String(c||'').trim()).filter(Boolean).join(' ');if(L&&!out.code&&!/^\d+\.?$/.test(L)&&L.length<=40&&!/Фамилия|Комментари|Номер|Ваучер|Adı|Soyadı|Doğum/i.test(L))out.code=L});
   let fam=null;
   rows.slice(h+1).forEach(r=>{r=r||[];const L=r.map(c=>String(c==null?'':c).trim()).filter(Boolean).join(' ');if(!L)return;
     const hs=L.match(/^(\d{1,2}\.\d{1,2})\s*-\s*(\d{1,2}\.\d{1,2})\s*(?:-\s*|\s+)([A-ZÇĞİÖŞÜa-z].*)$/);if(hs){out.hotels.push(`${hs[1]}–${hs[2]} ${hs[3].split(/\s{2,}|[А-Яа-яЁё]/)[0].replace(/[\s\-–]+$/,'').replace(/\s+\d{1,2}$/,'').trim()}`);return}
@@ -4576,11 +4577,21 @@ function refSave(del){const {tid,i,g,pkg,fam,all}=REF;const who=ROLE==='guide'?(
   toast(del?'Убрано':`🤝 ${g}${pkg?' · '+pkg:''}: ${idx.length>1?idx.length+' гостя':TOURS[tid].gx[i].n}`);refClose();tourRefresh()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&REF)refClose()});
 
+/* ---------- the organizer: the guide who rides with these guests all week (named in the group list file) ----------
+   the airport guide sees on the arrival (and departure) card whose guests he is bringing */
+let ORGI=null,ORGI_AT=0,ORGI_N=-1;var ORGS={};// a guide gets the organizers of his own transfer guests from the server (he has no other buses' lists)
+function orgIndex(){const T=tours();const n=T.reduce((a,t)=>a+(t.gx||[]).length,0);if(ORGI&&n===ORGI_N&&Date.now()-ORGI_AT<60000)return ORGI;
+  const M=new Map();Object.entries(ORGS||{}).forEach(([k,o],i)=>M.set(k,{id:'org:'+o.bus+'|'+o.guide,bus:o.bus,guide:o.guide,kok:o.kok}));T.forEach(t=>(t.gx||[]).forEach(x=>{if(!x.gone&&x.n)M.set(fdKey(x.n),t)}));ORGI=M;ORGI_AT=Date.now();ORGI_N=n;return M}
+function orgsOfGroup(g){let M;try{M=orgIndex()}catch(e){return []}const C=new Map();(g.p||[]).forEach(p=>{const t=p&&p[1]&&M.get(fdKey(p[1]));if(t){const c=C.get(t.id)||{t,n:0};c.n++;C.set(t.id,c)}});return [...C.values()].sort((a,b)=>b.n-a.n)}
+function orgHtml(g){const O=orgsOfGroup(g);if(!O.length)return '';
+  return `<div class="org">👤 Организатор: ${O.map(o=>{const gs=gSplit(o.t.guide);const ph=gs.map(x=>gPhone(x)).find(Boolean)||'';
+    return `<b>${esc(gs.join(' + ')||o.t.guide||o.t.bus)}</b>${ph?` <a href="tel:${esc(ph.replace(/[^\d+]/g,''))}">📞 ${esc(ph)}</a>`:''} <span class="hint">🚌 ${esc(o.t.bus||'')} · ${o.n} чел.</span>`}).join(' · ')}</div>`}
+
 /* ---------- many group lists at once: each file finds its own bus (guide name in the file name, dates), with warnings ---------- */
 // "01.11 BAYRAM ALİM 3. GRUP.xlsx" -> date 01.11, name BAYRAM ALİM, group 3
 function fileMeta(fn){const base=fn.replace(/\.[^.]+$/,'').replace(/\(\d+\)/g,' ');
-  const dm=base.match(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/);const gm=base.match(/(\d+)\s*\.?\s*GRUP/i);
-  const name=base.replace(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/,' ').replace(/\d+\s*\.?\s*GRUP/i,' ').replace(/\b(ABİ|ABI|ABLA|HOCA|BEY|GRUP|GRUBU|KOPYA|COPY|LISTE|LİSTE)\b/gi,' ').replace(/[+_\-.,]+/g,' ').replace(/\s+/g,' ').trim();
+  const dm=base.match(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/);const gm=base.match(/(\d+)\s*[._]?\s*_?\s*GRUP/i);
+  const name=base.replace(/(\d{1,2})[.\-\/](\d{1,2})(?:[.\-\/](\d{2,4}))?/,' ').replace(/\d+\s*[._]?\s*_?\s*GRUP/i,' ').replace(/\b(ABİ|ABI|ABLA|HOCA|BEY|GRUP|GRUBU|KOPYA|COPY|LISTE|LİSTE)\b/gi,' ').replace(/[+_\-.,]+/g,' ').replace(/\s+/g,' ').trim();
   return {date:dm?{d:dm[1].padStart(2,'0'),m:dm[2].padStart(2,'0')}:null,group:gm?+gm[1]:null,name}}
 const nameToks=s=>String(s||'').split(/[\s/+]+/).map(nk).filter(t=>t.length>=3);
 function nameScore(a,b){const A=nameToks(a),B=nameToks(b);if(!A.length||!B.length)return 0;
@@ -4592,7 +4603,9 @@ function nameScore(a,b){const A=nameToks(a),B=nameToks(b);if(!A.length||!B.lengt
 const persons=s=>String(s||'').split(/\s*[+/&,]\s*|\s+VE\s+/i).map(x=>nameToks(x)).filter(x=>x.length);
 function personScore(file,t){const F=persons(file);const B=[...persons(t.guide),...persons(t.kok)];if(!F.length||!B.length)return 0;
   const fm=(a,b)=>{const s=sim(a,b);return a===b||(a.length>=4&&b.length>=4&&(a.startsWith(b)||b.startsWith(a)))?1:s};
-  const per=F.map(p=>Math.max(...B.map(q=>{const f=fm(p[0],q[0]);if(f<0.85)return 0;return p[1]&&q[1]?(fm(p[1],q[1])>=0.85?1:0.9):0.92})));
+  // the same surname is the same person even when the first name is spelt differently (KEMRAN EYUP ~ KAMURAN EYYÜP);
+  // a different surname is a different person even with the same first name (KAMURAN EYYÜP ≠ KAMURAN MUSTAFAGÜL)
+  const per=F.map(p=>Math.max(...B.map(q=>{const f=fm(p[0],q[0]);if(p[1]&&q[1]){const l=fm(p[1],q[1]);return l>=0.85?(f>=0.6?1:0):0}return f>=0.85?0.92:0})));
   return per.every(x=>x>0)?per.reduce((a,b)=>a+b,0)/per.length:0}
 function tourScore(meta,t){const base=Math.max(personScore(meta.name,t),nameScore(meta.name,t.guide),nameScore(meta.name,t.kok),nameScore(meta.name,t.bus));
   // the group number only helps a name that already fits; alone it proves nothing
@@ -4602,7 +4615,8 @@ function grpDates(P,meta){const top=k=>{const c={};P.guests.map(x=>x[k]).filter(
   const y=String(new Date().getFullYear());let a=top('ad');if(!a&&meta.date)a=`${y}-${meta.date.m}-${meta.date.d}`;let b=top('rd');
   if(a&&(!b||b<a||Date.parse(b)-Date.parse(a)>20*864e5))b=isoAdd(a,6);return {a,b}}
 // a bus far from the group's dates is not this group's bus, even with the same guide
-function dateFits(t,D){if(!D.a)return true;const s=t.days[0].d,e=t.days[t.days.length-1].d;return Date.parse(s)-Date.parse(D.a)<=4*864e5&&Date.parse(D.a)-Date.parse(e)<=0}
+// the program starts on the arrival day or up to 4 days later (a bus that started days before the guests arrived is another group)
+function dateFits(t,D){if(!D.a)return true;const s=t.days[0].d;const d=(Date.parse(s)-Date.parse(D.a))/864e5;return d>=-1&&d<=4}
 // no program loaded yet: the bus is made from the list itself (guides from the file name, days from arrival to return)
 function busFromList(it){const D=grpDates(it.P,it.meta);const ppl=String(it.meta.name||'').split(/\s*[+&,]\s*|\s+VE\s+/i).map(x=>x.trim()).filter(Boolean);
   const a=D.a||isoToday(),b=D.b||isoAdd(a,6);const days=[];for(let d=a;d<=b&&days.length<15;d=isoAdd(d,1))days.push({d,s:[]});
@@ -4646,7 +4660,12 @@ function renderGroupImport(){const el=gimpEl();if(!el)return;if(!GIMP){el.hidden
   el.querySelectorAll('[data-gisel]').forEach(s=>s.onchange=()=>{GIMP.items[+s.dataset.gisel].tid=s.value;GIMP.items[+s.dataset.gisel].score=1;renderGroupImport()});
   $('#giCancel').onclick=()=>{GIMP=null;renderGroupImport()};
   $('#giGo').onclick=()=>{const warned=ok.filter(it=>it.warn.length);if(warned.length&&!confirm(T('Есть предупреждения')+` (${warned.length}). `+T('Всё равно загрузить?')))return;
-    const msgs=ok.map(it=>{const t=it.tid==='__new'?busFromList(it):JSON.parse(JSON.stringify(TOURS[it.tid]));t.ghotels=t.ghotels||[];const M=applyGuests(t,it.P);saveTour(t.id,t);return `${t.bus}: ${it.tid==='__new'?'новый автобус, ':''}${mergeMsg(M,it.P.guests.length)}`});
+    const msgs=ok.map(it=>{const t=it.tid==='__new'?busFromList(it):JSON.parse(JSON.stringify(TOURS[it.tid]));t.ghotels=t.ghotels||[];const M=applyGuests(t,it.P);saveTour(t.id,t);
+      // the same list put earlier into a wrong bus (other dates): taken out of there
+      const K=new Set(it.P.guests.map(x=>fdKey(x.n)));const D=grpDates(it.P,it.meta);let moved='';
+      tours().forEach(o=>{if(o.id===t.id||!(o.gx||[]).length||dateFits(o,D))return;const live=o.gx.filter(x=>!x.gone);const same=live.filter(x=>K.has(fdKey(x.n))).length;
+        if(same>=Math.max(3,live.length*0.8)){const c=JSON.parse(JSON.stringify(o));c.gx=[];c.guests=[];c.gcode='';c.ghotels=[];c.plist=null;saveTour(c.id,c);moved=` (убран из автобуса ${o.bus} — он был там по ошибке)`}});
+      return `${t.bus}: ${it.tid==='__new'?'новый автобус, ':''}${mergeMsg(M,it.P.guests.length)}${moved}`});
     toast(`Списки загружены: ${msgs.join(' · ')}`);GIMP=null;renderGroupImport();renderTours()}}
 
 /* ---------- excursion sales: price list, a sale per guest in one tap, targets and statistics ---------- */
