@@ -4387,7 +4387,8 @@ function busPickHtml(){const iso=isoToday();const L=busesOn(iso);if(!L.length)re
 function guideTourHtml(g){let iso=gTourDate||isoToday();let list=toursFor(g,iso);if(!list.length&&iso!==isoToday()){iso=isoToday();gTourDate=null;list=toursFor(g,iso)}
   if(!list.length)return `<p class="hint">Сегодня (${isoDM(iso)}) экскурсий у ${esc(g)} нет.</p>`;
   const LB=liveBoard(iso);return list.map(t=>tourCardHtml(t,iso,LB,{guide:true})).join('')}
-if(!$('#v-guide').hidden){renderGuidePick();renderGuide()}
+// drawn after every file of the page has loaded (the guest lists and helpers live further down)
+setTimeout(()=>{try{if(!$('#v-guide').hidden){renderGuidePick();renderGuide()}}catch(e){bootErr(e)}},0);
 
 /* ---------- a tour group's guest list (Excel / PDF from the operator): who is in the bus, flights, phones, notes ---------- */
 // Row: ID | Ваучер | Фамилия | Имя | Пол | Дата рождения | Телефон | TRNSFR | Паспорт | Рейс | Дата прилёта | Обратный рейс | Дата вылета | Комментарий
@@ -4395,15 +4396,15 @@ const usDate=s=>{const iso=String(s||'').match(/(\d{4})-(\d\d)-(\d\d)(?:[ T](\d{
   // "/" lists are month/day/year (11/3/26 = 3 Nov); "." lists are day.month.year
   const us=/\//.test(m[0]);let d=+(us?m[2]:m[1]),mo=+(us?m[1]:m[2]),y=+m[3];if(y<100)y+=y>40?1900:2000;if(mo>12&&d<=12){const x=d;d=mo;mo=x}
   return {iso:`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`,t:m[4]?m[4].padStart(2,'0')+':'+m[5]:''}};
-const flNorm=f=>String(f||'').toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z0-9]{2})0*(\d+)$/,'$1 $2');
+function flNorm(f){return String(f||'').toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z0-9]{2})0*(\d+)$/,'$1 $2')}
 function isGroupList(rows){const S=rows.slice(0,6).map(r=>(r||[]).join(' ')).join(' ');return /Фамилия/i.test(S)&&/(Имя|Name)/i.test(S)&&/(Рейс|Flight)/i.test(S)||isGroupListTR(rows)}
 // the Turkish layout: № | voucher | phone | booking | "Adı, Soyadı" (surname | name) | sex | Doğum Tarihi | passport (series | number | valid) |
 // Geliş Tarihi | Geliş Yeri (flight) | Geliş saatı ("13:00-15:00") | Transfer ucreti | Dönüş Tarihi | Dönüş Yeri | Dönüş Saatı | Diğer odeme | comment
-const isHdrTR=r=>{const u=(r||[]).map(c=>upTR(c)).join('|');return /ADI|ФАМИЛИЯ ИМЯ/.test(u)&&/GEL[İI]Ş/.test(u)&&/(DÖNÜ[ŞS]|DONUS)/.test(u)};
-const isHdrRU=r=>{const u=(r||[]).map(c=>upTR(c)).join('|');return /ФАМИЛИЯ/.test(u)&&/ИМЯ/.test(u)&&/РЕЙС/.test(u)};
-const grpHdrTR=rows=>rows.slice(0,8).findIndex(isHdrTR);
+function isHdrTR(r){const u=(r||[]).map(c=>upTR(c)).join('|');return /ADI|ФАМИЛИЯ ИМЯ/.test(u)&&/GEL[İI]Ş/.test(u)&&/(DÖNÜ[ŞS]|DONUS)/.test(u)}
+function isHdrRU(r){const u=(r||[]).map(c=>upTR(c)).join('|');return /ФАМИЛИЯ/.test(u)&&/ИМЯ/.test(u)&&/РЕЙС/.test(u)}
+function grpHdrTR(rows){return rows.slice(0,8).findIndex(isHdrTR)}
 function isGroupListTR(rows){return grpHdrTR(rows)>=0}
-const lat=s=>String(s||'').replace(/[АВЕКМНОРСТХУ]/g,c=>({А:'A',В:'B',Е:'E',К:'K',М:'M',Н:'H',О:'O',Р:'P',С:'C',Т:'T',Х:'X',У:'Y'})[c]);
+function lat(s){return String(s||'').replace(/[АВЕКМНОРСТХУ]/g,c=>({А:'A',В:'B',Е:'E',К:'K',М:'M',Н:'H',О:'O',Р:'P',С:'C',Т:'T',Х:'X',У:'Y'})[c])}
 function parseGroupListTR(rows){const h=grpHdrTR(rows),H=(rows[h]||[]).map(c=>upTR(c).replace(/\s+/g,' ').trim());const col=re=>H.findIndex(c=>re.test(c));
   const ni=col(/^ADI|^ФАМИЛИЯ/),sx=col(/SEX|CİNS|CINS|ПОЛ/),db=col(/DOĞUM|DOGUM/),ps=col(/ASAPORT|PASAPORT|PASSPORT/),ad=col(/GEL[İI]Ş TAR/),af=col(/GEL[İI]Ş (YER|UÇA|UCA)/),at=col(/GEL[İI]Ş SAAT/),tf=col(/TRANSFER/),rd=col(/(DÖNÜ[ŞS]|DONUS) TAR/),rf=col(/(DÖNÜ[ŞS]|DONUS) (YER|UÇA|UCA)/),rt=col(/(DÖNÜ[ŞS]|DONUS) SAAT/),ot=col(/D[İI]ĞER|DIGER/);
   // "Фамилия Имя" in one cell (the next column has its own title) or surname | name in two cells ("Adı, Soyadı" over both)
@@ -4475,8 +4476,8 @@ function parseGroupList1(rows){if(isGroupListTR(rows))return parseGroupListTR(ro
   out.guests.forEach(x=>{x.fam=fam(x);// comment parts in the order they are printed
     const parts=[...x.cp,{L:x.c,li:x.li}].filter(p=>p.L).sort((a,b)=>a.li-b.li);x.c=parts.map(p=>p.L).join(' ');delete x.cp;delete x.li});
   return out}
-const ageOn=(dob,iso)=>{if(!dob)return '';const [y,m,d]=dob.split('-').map(Number),[Y,M,D]=(iso||isoToday()).split('-').map(Number);return Y-y-((M<m||M===m&&D<d)?1:0)};
-const gxDm=iso=>iso&&/^\d{4}-/.test(iso)?iso.slice(8,10)+'.'+iso.slice(5,7):(iso||'');
+function ageOn(dob,iso){if(!dob)return '';const [y,m,d]=dob.split('-').map(Number),[Y,M,D]=(iso||isoToday()).split('-').map(Number);return Y-y-((M<m||M===m&&D<d)?1:0)}
+function gxDm(iso){return iso&&/^\d{4}-/.test(iso)?iso.slice(8,10)+'.'+iso.slice(5,7):(iso||'')}
 function groupGuestsHtml(t,iso){
   const ALL=t.gx||[];const X=ALL.filter(x=>!x.gone);const reps=(()=>{try{return repList(iso)}catch(e){return []}})();
   const days=new Set(t.days.map(d=>d.d.slice(5)));
@@ -4507,8 +4508,8 @@ function groupGuestsHtml(t,iso){
     ${goneL.length?`<details class="gx-gone"><summary>Нет в последнем списке: ${goneL.length}</summary>${goneL.map(r=>`<div class="hint"><s>${r.x.no}. ${esc(r.x.n)}</s> · убран ${gxDm(r.x.gone)}</div>`).join('')}</details>`:''}
     <div class="tact"><label class="btn sm">⬆ Заменить список<input type="file" data-tgfile="${esc(t.id)}" accept=".xlsx,.xls,.csv,.pdf" hidden></label><button type="button" class="btn sm" data-trep="${esc(t.id)}|-1">📝 Рапорт (без имени)</button><button type="button" class="btn sm" data-tglist="${esc(t.id)}">📋 Список гостей в WhatsApp</button></div></div>`}
 var TGQ=TGQ||{};
-const gxKey=x=>String(x.n||'').toLocaleUpperCase('tr').replace(/[^A-ZÇĞİÖŞÜ]/g,'')+'|'+(x.dob||'');
-const gxNameKey=x=>String(x.n||'').toLocaleUpperCase('tr').replace(/[^A-ZÇĞİÖŞÜ]/g,'');
+function gxKey(x){return String(x.n||'').toLocaleUpperCase('tr').replace(/[^A-ZÇĞİÖŞÜ]/g,'')+'|'+(x.dob||'')}
+function gxNameKey(x){return String(x.n||'').toLocaleUpperCase('tr').replace(/[^A-ZÇĞİÖŞÜ]/g,'')}
 // returns the merged list and what changed; new guests are marked with today's date, missing ones with "gone" (kept, shown apart)
 function mergeGuests(old,nw){old=old||[];const out=old.map(x=>Object.assign({},x));const used=new Set();const added=[],gone=[];let upd=0;
   nw.forEach(x=>{let i=out.findIndex((o,j)=>!used.has(j)&&gxKey(o)===gxKey(x));if(i<0)i=out.findIndex((o,j)=>!used.has(j)&&gxNameKey(o)===gxNameKey(x)&&(!o.dob||!x.dob));
@@ -4516,9 +4517,9 @@ function mergeGuests(old,nw){old=old||[];const out=old.map(x=>Object.assign({},x
     else{out.push(old.length?Object.assign({},x,{add:isoToday()}):Object.assign({},x));used.add(out.length-1);added.push(x)}});
   out.forEach((o,j)=>{if(!used.has(j)&&!o.gone){o.gone=isoToday();gone.push(o)}});
   return {gx:out,added,gone,upd,first:!old.length}}
-const gxLive=t=>(t.gx||[]).filter(x=>!x.gone);
+function gxLive(t){return (t.gx||[]).filter(x=>!x.gone)}
 function applyGuests(t,P){const M=mergeGuests(t.gx,P.guests);t.gx=M.gx;t.guests=gxLive(t).map(x=>x.n);t.gcode=P.code||t.gcode;t.ghotels=P.hotels&&P.hotels.length?P.hotels:t.ghotels;if(!+t.pax)t.pax=String(gxLive(t).length);return M}
-const mergeMsg=(M,n)=>M.first?`загружено ${n} гостей`:`${M.added.length?'+'+M.added.length+' новых':'новых нет'}${M.gone.length?', '+M.gone.length+' нет в новом списке':''}${M.upd?', обновлено '+M.upd:''}`;
+function mergeMsg(M,n){return M.first?`загружено ${n} гостей`:`${M.added.length?'+'+M.added.length+' новых':'новых нет'}${M.gone.length?', '+M.gone.length+' нет в новом списке':''}${M.upd?', обновлено '+M.upd:''}`}
 async function importGroupList(tid,file){
   try{const rows=await readRows(file);if(!isGroupList(rows))throw new Error('это не похоже на список группы (нужны колонки Фамилия, Имя, Рейс)');
     const P=parseGroupList(rows);if(!P.guests.length)throw new Error('не нашёл гостей в файле');
@@ -4526,8 +4527,8 @@ async function importGroupList(tid,file){
     saveTour(tid,t);TGOPEN.add(tid);tourRefresh();
     toast(`Список группы: ${mergeMsg(M,P.guests.length)}`)}
   catch(e){toast('Не удалось прочитать список: '+e.message)}}
-const gxRef=(tid,i)=>(TM[tid+'|ref|'+i]||{}).g||'';
-const gxPkg=(tid,i)=>(TM[tid+'|ref|'+i]||{}).pkg||'';// the package the other guide sold to this guest
+function gxRef(tid,i){return (TM[tid+'|ref|'+i]||{}).g||''}
+function gxPkg(tid,i){return (TM[tid+'|ref|'+i]||{}).pkg||''}// the package the other guide sold to this guest
 function refGuides(){const S=new Set();try{(typeof guides==='function'&&DAY?guides():[]).forEach(g=>S.add(g))}catch(e){}try{Object.keys(GP||{}).forEach(g=>S.add(g))}catch(e){}try{Object.keys(PINS||{}).forEach(g=>S.add(g))}catch(e){}try{(GNAMES||[]).forEach(g=>S.add(g))}catch(e){}
   try{tours().forEach(t=>[t.guide,t.kok].flatMap(gSplit).forEach(g=>S.add(g)))}catch(e){}return [...S].filter(g=>g&&g[0]!=='~').sort((a,b)=>a.localeCompare(b,'tr'))}
 var GXOPEN=GXOPEN||new Set();// guest lines left open stay open when the list is redrawn (after a sale, a note)

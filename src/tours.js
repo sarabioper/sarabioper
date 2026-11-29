@@ -328,4 +328,5 @@ function busPickHtml(){const iso=isoToday();const L=busesOn(iso);if(!L.length)re
 function guideTourHtml(g){let iso=gTourDate||isoToday();let list=toursFor(g,iso);if(!list.length&&iso!==isoToday()){iso=isoToday();gTourDate=null;list=toursFor(g,iso)}
   if(!list.length)return `<p class="hint">Сегодня (${isoDM(iso)}) экскурсий у ${esc(g)} нет.</p>`;
   const LB=liveBoard(iso);return list.map(t=>tourCardHtml(t,iso,LB,{guide:true})).join('')}
-if(!$('#v-guide').hidden){renderGuidePick();renderGuide()}
+// drawn after every file of the page has loaded (the guest lists and helpers live further down)
+setTimeout(()=>{try{if(!$('#v-guide').hidden){renderGuidePick();renderGuide()}}catch(e){bootErr(e)}},0);
