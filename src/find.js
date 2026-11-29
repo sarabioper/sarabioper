@@ -27,11 +27,13 @@ function fdCard(c){const today=isoToday();const tr=c.items.filter(e=>e.src==='to
   const note=tr.map(e=>{try{return (TM[e.t.id+'|gn|'+e.i]||{}).note}catch(er){return ''}}).filter(Boolean)[0]||'';
   return `<article class="fd-c"><div class="fd-h"><b>${esc(c.n)}</b><span class="hint">${age!==''?age+' л.':''}${x&&x.sex?' · '+esc(x.sex):''}${p&&p[0]?' · '+esc(p[0]):''}</span></div>
     ${ph?`<div class="fd-ph"><a class="btn sm" href="tel:${esc(String(ph).replace(/[^\d+]/g,''))}">📞 ${esc(ph)}</a>${wa?`<a class="btn sm wa-go" target="_blank" rel="noopener" href="https://wa.me/${wa}">WhatsApp</a>`:''}<button type="button" class="btn sm ghost" data-fdcopy="${esc(ph)}">📋</button></div>`:`<div class="hint">Телефона нет: он бывает только в списках групп экскурсий.</div>`}
+    ${(()=>{let o=tr[0]&&tr[0].t;if(!o){try{o=orgIndex().get(c.k)}catch(e){}}if(!o)return '';const gs=gSplit(o.guide);
+      return `<div class="fd-r org">👤 Организатор: <b>${gs.length?gs.map(gl).join(' + '):esc(o.guide||'—')}</b>${o.kok?` <span class="hint">· кок ${esc(o.kok)}</span>`:''} · 🚌 ${esc(o.bus||'')}</div>`})()}
     ${fam.length?`<div class="fd-r">👨‍👩‍👧 вместе: ${fam.map(esc).join(', ')}</div>`:''}
     ${typeof stNowHtml==='function'?stNowHtml(c.k):''}
     ${note?`<div class="fd-r gnote">✎ ${esc(note)}</div>`:''}
     ${x&&x.c&&isOps()?`<div class="fd-r hint">💬 ${esc(x.c)}</div>`:''}
-    ${tr.map(e=>{const t=e.t;const on=dayOfTour(t,today);const h=on?fdHotelOn(t,today):'';return `<div class="fd-r">🚌 <b>${esc(t.bus||'')}</b> ${isoDM(t.days[0].d)}–${isoDM(t.days[t.days.length-1].d)} · гид ${gl(gSplit(t.guide)[0]||t.guide)}${gSplit(t.guide).length>1?' + '+gSplit(t.guide).slice(1).map(gl).join(' + '):''}${on?` · <b>сейчас в туре</b>${h?', отель '+esc(h):''}`:''} <button type="button" class="btn sm ghost" data-fdtour="${esc(t.id)}" data-fdname="${esc(e.x.n)}">открыть</button></div>`}).join('')}
+    ${tr.map(e=>{const t=e.t;const on=dayOfTour(t,today);const h=on?fdHotelOn(t,today):'';return `<div class="fd-r">🚌 <b>${esc(t.bus||'')}</b> ${isoDM(t.days[0].d)}–${isoDM(t.days[t.days.length-1].d)}${on?` · <b>сейчас в туре</b>${h?', отель '+esc(h):''}`:''} <button type="button" class="btn sm ghost" data-fdtour="${esc(t.id)}" data-fdname="${esc(e.x.n)}">открыть</button></div>`}).join('')}
     ${x&&(x.af||x.ad)?`<div class="fd-r">🛬 ${esc(x.af||'')} ${x.ad?gxDm(x.ad):''} ${esc(x.at||'')}${x.rf||x.rd?` · 🛫 ${esc(x.rf||'')} ${x.rd?gxDm(x.rd):''} ${esc(x.rt||'')}`:''}</div>`:''}
     ${arr.map(e=>`<div class="fd-r">✈ <b>${isoDM(e.d.iso)}</b> прилёт ${esc(e.g.fl||'')} ${esc(e.g.t||'')} → ${esc(e.g.h||'')}${e.g.g?' · гид '+gl(e.g.g):''}${e.g.v?' · '+esc(e.g.v):''}</div>`).join('')}
     ${dep.map(e=>`<div class="fd-r">🛫 <b>${isoDM(e.d.iso)}</b> вылет ${esc(e.g.fl||'')} ${esc(e.g.t||'')} · сбор ${esc(e.g.pu||'—')} из ${esc(e.g.h||'')}${e.g.g?' · гид '+gl(e.g.g):''}${e.g.v?' · '+esc(e.g.v):''}</div>`).join('')}
