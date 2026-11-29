@@ -31,10 +31,11 @@ function dateFits(t,D){if(!D.a)return true;const s=t.days[0].d;const d=(Date.par
 // no program loaded yet: the bus is made from the list itself (guides from the file name, days from arrival to return)
 function busFromList(it){const D=grpDates(it.P,it.meta);const ppl=String(it.meta.name||'').split(/\s*[+&,]\s*|\s+VE\s+/i).map(x=>x.trim()).filter(Boolean);
   const a=D.a||isoToday(),b=D.b||isoAdd(a,6);const days=[];for(let d=a;d<=b&&days.length<15;d=isoAdd(d,1))days.push({d,s:[]});
-  return {id:rid(),bus:(ppl[0]||'BUS').split(' ')[0],name:it.P.code||'',pax:String(it.P.guests.length),guide:ppl.join('/'),kok:'',days,fromList:true}}
+  const sp=it.split;const bus=ppl[0]?ppl[0].split(' ')[0]:sp?String(sp.meta.name||'ГРУППА').split(' ')[0]+'-'+(sp.i+1):'BUS';
+  return {id:rid(),bus,name:it.P.code||'',pax:String(it.P.guests.length),guide:ppl.join('/'),kok:'',days,fromList:true}}
 let GIMP=null,GIMPW='tours';// review of a batch before anything is saved; shown in Excursions or under the upload box
 const gimpEl=()=>$(GIMPW==='data'?'#grpReviewD':'#grpReview');
-function checkGroup(it){it.warn=[];if(it.tid==='__new'){const t=busFromList(it);it.note=`будет создан новый автобус: ${t.guide||t.bus} · ${isoDM(t.days[0].d)}–${isoDM(t.days[t.days.length-1].d)} · ${it.P.guests.length} pax (программу можно загрузить потом — она сама ляжет в этот автобус)`;it.note2=it.P.parts>1?`в файле ${it.P.parts} части: ${it.P.code}`:'';it.added=null;return}
+function checkGroup(it){it.warn=[];if(it.split&&!it.meta.name)it.warn.push('организатор этой части не указан — впишите его, чтобы его программа потом легла в этот автобус');if(it.tid==='__new'){const t=busFromList(it);it.note=`будет создан новый автобус: ${t.guide||t.bus} · ${isoDM(t.days[0].d)}–${isoDM(t.days[t.days.length-1].d)} · ${it.P.guests.length} pax (программу можно загрузить потом — она сама ляжет в этот автобус)`;it.note2=it.P.parts>1?`в файле ${it.P.parts} части: ${it.P.code}`:'';it.added=null;return}
   const t=TOURS[it.tid];if(!t){it.warn.push('автобус не выбран');return}
   const start=t.days[0].d,end=t.days[t.days.length-1].d,y=start.slice(0,4);
   if(it.meta.date){const fd=`${y}-${it.meta.date.m}-${it.meta.date.d}`;const diff=Math.round((Date.parse(start)-Date.parse(fd))/864e5);
@@ -46,13 +47,23 @@ function checkGroup(it){it.warn=[];if(it.tid==='__new'){const t=busFromList(it);
   if((t.gx||[]).length){const M=mergeGuests(t.gx,it.P.guests);it.note=`уже загружено ${gxLive(t).length} гостей → ${mergeMsg(M,it.P.guests.length)}`;it.added=M.added}else{it.note='';it.added=null}
   const same=GIMP.items.filter(o=>o!==it&&o.tid===it.tid&&!o.skip);
   if(same.length){const dup=same.find(o=>o.sig===it.sig);if(dup&&GIMP.items.indexOf(dup)<GIMP.items.indexOf(it)){it.skip=true;it.warn.push('копия того же файла — пропущу')}else if(!dup){it.conflict=true;it.warn.push('на этот же автобус выбран ещё один файл — выберите для одного из них другой автобус')}}}
+// a list → its bus: by the organizer's name (from the file name) and the dates
+function grpItem(f,P,meta,extra){const D=grpDates(P,meta);const cand=tours().map(t=>({t,s:dateFits(t,D)?tourScore(meta,t):0})).sort((a,b)=>b.s-a.s);
+  const best=meta.name&&cand[0]&&cand[0].s>=0.72&&(!cand[1]||cand[0].s-cand[1].s>=0.08)?cand[0].t.id:'__new';
+  return Object.assign({f,P,meta,tid:best,score:cand[0]?cand[0].s:0,sig:P.guests.map(x=>x.n).join('|')},extra||{})}
+// more than 47 guests in one list: they go with 2 or 3 organizers (one bus each). Families stay together, the order of the file is kept;
+// the first part takes the organizer from the file name, the others get theirs typed in the check (or later from their program)
+const GRP_MAX=47;
+function grpSplit(f,P,meta,N){const fams=[];P.guests.forEach(x=>{const k=x.fam||x.n;let F=fams.find(y=>y.k===k);if(!F){F={k,L:[]};fams.push(F)}F.L.push(x)});
+  const goal=Math.ceil(P.guests.length/N);const parts=[[]];fams.forEach(F=>{const cur=parts[parts.length-1];if(cur.length&&cur.length+F.L.length>goal&&parts.length<N)parts.push([]);parts[parts.length-1].push(...F.L)});
+  const id='sp'+Math.random().toString(36).slice(2,7);
+  return parts.map((L,i)=>grpItem(f,Object.assign({},P,{guests:L}),Object.assign({},meta,{name:i===0?meta.name:''}),{split:{id,i,n:parts.length,all:P,meta}}))}
 async function importGroupFiles(files,where){GIMPW=where==='data'?'data':'tours';['#grpReview','#grpReviewD'].forEach(s=>{const e=$(s);if(e){e.hidden=true;e.innerHTML=''}});
   const items=[];
   for(const f of files){try{const rows=await readRows(f);if(!isGroupList(rows)){items.push({f,bad:'не похоже на список группы (нужны колонки Фамилия, Имя, Рейс)'});continue}
       const P=parseGroupList(rows);if(!P.guests.length){items.push({f,bad:'гостей в файле не нашёл'});continue}
-      const meta=fileMeta(f.name);const D=grpDates(P,meta);const cand=tours().map(t=>({t,s:dateFits(t,D)?tourScore(meta,t):0})).sort((a,b)=>b.s-a.s);
-      const best=cand[0]&&cand[0].s>=0.72&&(!cand[1]||cand[0].s-cand[1].s>=0.08)?cand[0].t.id:'__new';
-      items.push({f,P,meta,tid:best,score:cand[0]?cand[0].s:0,sig:P.guests.map(x=>x.n).join('|')})}
+      const meta=fileMeta(f.name);const N=P.guests.length>GRP_MAX?Math.ceil(P.guests.length/GRP_MAX):1;
+      if(N>1)grpSplit(f,P,meta,N).forEach(it=>items.push(it));else items.push(grpItem(f,P,meta))}
     catch(e){items.push({f,bad:e.message})}}
   // copies named "… (1)" go after the original; two files that claim the same bus: the better name match keeps it
   items.sort((a,b)=>(/\(\d+\)/.test(a.f.name)-/\(\d+\)/.test(b.f.name))||a.f.name.localeCompare(b.f.name,'tr'));
@@ -64,10 +75,18 @@ function renderGroupImport(){const el=gimpEl();if(!el)return;if(!GIMP){el.hidden
   const all=tours();const opts=(sel,it)=>`<option value="__new"${sel==='__new'?' selected':''}>➕ новый автобус из этого списка${it&&it.meta&&it.meta.name?' ('+esc(it.meta.name)+')':''}</option><option value=""${sel===''?' selected':''}>— не загружать —</option>`+all.map(t=>`<option value="${esc(t.id)}"${t.id===sel?' selected':''}>${esc(t.bus||'?')} · ${esc(t.guide||'')} · ${isoDM(t.days[0].d)}–${isoDM(t.days[t.days.length-1].d)}${t.pax?' · '+esc(t.pax)+' pax':''}</option>`).join('');
   const ok=GIMP.items.filter(it=>!it.bad&&!it.skip&&!it.conflict&&it.tid);
   el.hidden=false;el.innerHTML=`<h3>📋 Списки групп: проверьте, кто куда</h3>
-    <div class="gi-list">${GIMP.items.map((it,i)=>`<div class="gi ${it.bad?'bad':it.warn&&it.warn.length?'warn':'ok'}"><div class="gi-f"><b>${esc(it.f.name)}</b>${it.P?` <span class="chip">👥 ${it.P.guests.length}</span>${it.P.code?` <span class="hint">${esc(it.P.code)}</span>`:''}`:''}</div>
+    <div class="gi-list">${GIMP.items.map((it,i)=>`<div class="gi ${it.bad?'bad':it.warn&&it.warn.length?'warn':'ok'}"><div class="gi-f"><b>${esc(it.f.name)}</b>${it.split?` <span class="chip">часть ${it.split.i+1} из ${it.split.n}</span>`:''}${it.P?` <span class="chip">👥 ${it.P.guests.length}</span>${it.P.code?` <span class="hint">${esc(it.P.code)}</span>`:''}`:''}</div>
+      ${it.split&&it.split.i===0?`<div class="gi-sp">👥 В файле ${it.split.all.guests.length} гостей — больше ${GRP_MAX}, делим на <select data-gisplit="${i}">${[1,2,3,4].map(n=>`<option value="${n}"${n===it.split.n?' selected':''}>${n===1?'не делить':n+' организатора'}</option>`).join('')}</select> <span class="hint">семьи не разрываются</span></div>`:''}
+      ${it.split?`<label class="gi-org">👤 Организатор: <input data-giorg="${i}" value="${esc(it.meta.name||'')}" placeholder="имя фамилия гида" list="giOrgL"></label>`:''}
       ${it.bad?`<div class="gi-w">✗ ${esc(it.bad)}</div>`:`<label class="gi-sel">→ <select data-gisel="${i}">${opts(it.tid,it)}</select>${it.tid&&it.tid!=='__new'&&it.score>=0.72&&it.score<1.01?'<span class="hint"> найдено по имени гида и датам</span>':''}</label>
       ${it.warn.map(w=>`<div class="gi-w">⚠ ${esc(w)}</div>`).join('')}${it.hint&&!it.tid?`<div class="hint">${esc(it.hint)}</div>`:''}${it.note?`<div class="hint">${esc(it.note)}</div>`:''}${it.note2?`<div class="hint">${esc(it.note2)}</div>`:''}${it.added&&it.added.length?`<div class="hint">🆕 ${it.added.map(x=>esc(x.n)).join(', ')}</div>`:''}`}</div>`).join('')}</div>
     <p class="xact"><span class="hint">Будет загружено: ${ok.length} из ${GIMP.items.length}</span><span class="sp"></span><button type="button" class="btn" id="giCancel">Отмена</button><button type="button" class="btn primary" id="giGo"${ok.length?'':' disabled'}>Загрузить ${ok.length}</button></p>`;
+  if(!$('#giOrgL')){const dl=document.createElement('datalist');dl.id='giOrgL';document.body.appendChild(dl)}$('#giOrgL').innerHTML=(typeof refGuides==='function'?refGuides():[]).map(g=>`<option value="${esc(g)}">`).join('');
+  el.querySelectorAll('[data-giorg]').forEach(inp=>inp.onchange=()=>{const k=+inp.dataset.giorg;const it=GIMP.items[k];const nm=inp.value.trim().toLocaleUpperCase('tr');
+    GIMP.items[k]=grpItem(it.f,it.P,Object.assign({},it.meta,{name:nm}),{split:it.split});renderGroupImport()});
+  el.querySelectorAll('[data-gisplit]').forEach(sel=>sel.onchange=()=>{const k=+sel.dataset.gisplit;const it=GIMP.items[k];const sp=it.split;const n=+sel.value;
+    const fresh=n>1?grpSplit(it.f,sp.all,sp.meta,n):[grpItem(it.f,sp.all,sp.meta)];
+    const rest=GIMP.items.filter(o=>!(o.split&&o.split.id===sp.id));const at=GIMP.items.findIndex(o=>o.split&&o.split.id===sp.id);rest.splice(at,0,...fresh);GIMP.items=rest;renderGroupImport()});
   el.querySelectorAll('[data-gisel]').forEach(s=>s.onchange=()=>{GIMP.items[+s.dataset.gisel].tid=s.value;GIMP.items[+s.dataset.gisel].score=1;renderGroupImport()});
   $('#giCancel').onclick=()=>{GIMP=null;renderGroupImport()};
   $('#giGo').onclick=()=>{const warned=ok.filter(it=>it.warn.length);if(warned.length&&!confirm(T('Есть предупреждения')+` (${warned.length}). `+T('Всё равно загрузить?')))return;
