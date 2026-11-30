@@ -146,7 +146,8 @@ export default async (req) => {
   if (req.method === "GET" && path === "/api/sync") {
     const dk = url.searchParams.get("d") || "";
     const tags = async (p) => { const o = {}; const { blobs } = await s.list({ prefix: p }); for (const b of blobs) o[b.key.slice(p.length)] = b.etag || ""; return o; };
-    const [g, v] = await Promise.all([tags("state/00.00/"), /^\d\d\.\d\d$/.test(dk) ? tags("state/" + dk + "/") : {}]);
+    const [g, v, dt] = await Promise.all([tags("state/00.00/"), /^\d\d\.\d\d$/.test(dk) ? tags("state/" + dk + "/") : {}, /^\d\d\.\d\d$/.test(dk) ? tags("day/" + dk) : {}]);
+    if (dt[""] != null) v.__day = dt[""];
     delete g.pins; if (auth.role !== "admin") { delete g.season; delete g.acct; } if (auth.role === "ops") { delete g.sales; delete g.prices; } delete g["tours-archive"]; delete g["tourmarks-archive"]; delete g["reports-archive"];
     return json({ g, v });
   }
@@ -154,12 +155,39 @@ export default async (req) => {
   const d = url.searchParams.get("d") || "";
   if (!/^\d\d\.\d\d$/.test(d)) return json({ error: "Неверная дата" }, 400);
 
+  // GET /api/day?d=dd.mm -> one day with its marks (a phone reloads it when the office uploads a new KAPAK for that day)
+  if (req.method === "GET" && path === "/api/day") {
+    const day = await s.get("day/" + d, { type: "json" });
+    if (!day) return json({ day: null });
+    day.iso = day.iso || isoOf(day, d, istanbulNow().date);
+    day.assign = (await s.get("state/" + d + "/assign", { type: "json" })) || day.assign || {};
+    day.met = (await s.get("state/" + d + "/met", { type: "json" })) || {};
+    day.eta = (await s.get("state/" + d + "/eta", { type: "json" })) || {};
+    day.manual = (await s.get("state/" + d + "/extra", { type: "json" })) || {};
+    return json({ day: me ? dayForGuide(day, me) : day });
+  }
+
   if (req.method === "PUT" && path === "/api/day") {
     if (!isOffice(auth)) return forbidden();
     const body = await req.json();
     if (!body || !Array.isArray(body.arr) || !Array.isArray(body.dep)) return json({ error: "Неверный формат дня" }, 400);
     body.key = d;
     body.savedAt = new Date().toISOString();
+    // a new KAPAK for a day that already has marks: transfers are numbered by their place in the file, so the same
+    // transfer can get another number — its guide marks move with it (and marks sent by phones with the old copy are translated)
+    const old = await s.get("day/" + d, { type: "json" });
+    if (old) {
+      const map = remapDay(old, body);
+      const newIds = new Set([...(body.arr || []), ...(body.dep || [])].map((g) => g && g.id).filter(Boolean));
+      const moved = Object.fromEntries(Object.entries(map).filter(([a, b]) => a !== b));
+      body.idmap = { ...Object.fromEntries(Object.entries(old.idmap || {}).map(([a, b]) => [a, map[b] || b])), ...moved };
+      for (const [a, b] of Object.entries(body.idmap)) if (a === b) delete body.idmap[a];
+      const changed = Object.keys(moved).length || [...(old.arr || []), ...(old.dep || [])].some((g) => g && g.id && newIds.has(g.id) && map[g.id] == null);
+      if (changed) for (const k of ["met"]) {
+        const st = await s.get("state/" + d + "/" + k, { type: "json" });
+        if (st) await s.setJSON("state/" + d + "/" + k, moveKeys(st, map, newIds));
+      }
+    }
     await s.setJSON("day/" + d, body);
     // a small copy (names, hotels, flights) that is kept for a long time, for the hotel reconciliation and the period report
     if (/^\d{4}-\d\d-\d\d$/.test(body.iso || "")) await s.setJSON("arch/" + body.iso, archOf(body)).catch(() => {});
@@ -347,9 +375,13 @@ export default async (req) => {
       return json({ ok: true, data: prev });
     }
     if (kind === "met") {
-      // merge marks so two guides ticking at once do not overwrite each other
+      // merge marks so two guides ticking at once do not overwrite each other; ids of an older KAPAK copy are translated
       const prev = (await s.get("state/" + d + "/met", { type: "json" })) || {};
-      for (const [id, marks] of Object.entries(body || {})) prev[id] = { ...(prev[id] || {}), ...marks };
+      // the phone says which copy of the KAPAK it marks on (?v=savedAt); marks on an older copy are translated to today's numbering
+      const cur = (await s.get("day/" + d, { type: "json" })) || {};
+      const v = url.searchParams.get("v") || "";
+      const idmap = v && cur.savedAt && v !== cur.savedAt ? cur.idmap || {} : {};
+      for (const [id0, marks] of Object.entries(body || {})) { const id = idmap[id0] || id0; prev[id] = { ...(prev[id] || {}), ...marks }; }
       await s.setJSON("state/" + d + "/met", prev);
     } else {
       await s.setJSON("state/" + d + "/" + kind, body || {});
@@ -359,6 +391,39 @@ export default async (req) => {
 
   return json({ error: "Не найдено" }, 404);
 };
+
+// old transfer id -> new id when a KAPAK is uploaded again: the same kind, flight and hotel (and time, then names) is the same transfer
+function remapDay(old, neu) {
+  const map = {};
+  const N = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const names = (g) => new Set((g.p || []).map((p) => (Array.isArray(p) ? N(p[1]) : "")).filter(Boolean));
+  for (const kind of ["arr", "dep"]) {
+    const used = new Set();
+    const O = old[kind] || [], W = neu[kind] || [];
+    const tries = [
+      (a, b) => N(a.fl) === N(b.fl) && N(a.h) === N(b.h) && String(a.t || "") === String(b.t || ""),
+      (a, b) => N(a.fl) === N(b.fl) && N(a.h) === N(b.h),
+      (a, b) => { const A = names(a), B = names(b); if (!A.size || !B.size) return false; let n = 0; A.forEach((x) => { if (B.has(x)) n++; }); return n / Math.min(A.size, B.size) >= 0.5; },
+    ];
+    for (const t of tries) for (const a of O) {
+      if (!a || !a.id || Object.prototype.hasOwnProperty.call(map, a.id)) continue;
+      const b = W.find((b) => b && b.id && !used.has(b.id) && t(a, b));
+      if (b) { used.add(b.id); map[a.id] = b.id; }
+    }
+  }
+  return map;
+}
+// rename the keys of a day state ({groupId: …}) by the map, all at once (a→b and b→c do not collide)
+// (map holds every matched transfer, also those that kept their id; a transfer that is gone from the new KAPAK loses its marks
+//  only if its id now belongs to another transfer — hand-added groups and the like keep theirs)
+function moveKeys(st, map, newIds) {
+  const out = {};
+  for (const [k, v] of Object.entries(st)) {
+    if (Object.prototype.hasOwnProperty.call(map, k)) out[map[k]] = v;
+    else if (!newIds.has(k)) out[k] = v;
+  }
+  return out;
+}
 
 // The compact copy of a day: per transfer the hotel, flight, PAX and names
 function archOf(d) {

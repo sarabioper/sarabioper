@@ -2618,7 +2618,7 @@ async function api(method,path,body){
   return r.json();
 }
 let saveT={};
-function saveRemote(kind,data){if(!SERVER)return;clearTimeout(saveT[kind]);const k=dayKey;saveT[kind]=setTimeout(()=>api('PUT','/api/state?d='+encodeURIComponent(k)+'&kind='+kind,data).catch(()=>toast('Нет связи с сервером, изменения сохранены только здесь')),600)}
+function saveRemote(kind,data){if(!SERVER)return;clearTimeout(saveT[kind]);const k=dayKey;const v=kind==='met'&&DAY&&DAY.savedAt?'&v='+encodeURIComponent(DAY.savedAt):'';saveT[kind]=setTimeout(()=>api('PUT','/api/state?d='+encodeURIComponent(k)+'&kind='+kind+v,data).catch(()=>toast('Нет связи с сервером, изменения сохранены только здесь')),600)}
 let lastAssignSave=0;function saveAssign(){lastAssignSave=Date.now();store.set('assign_'+dayKey,assign);saveRemote('assign',assign)}
 function saveMet(){lastLocalMark=Date.now();store.set('met_'+dayKey,met);saveRemote('met',met)}
 var WELCOME=false;
@@ -2671,7 +2671,7 @@ async function serverBoot(){
     if(keys.includes(todayKey()))dayKey=todayKey();else if(!DAYS[dayKey])dayKey=keys.pop()||null;
     // the login itself has worked here: a drawing error must not send the user back to the password screen
     try{loadDay(dayKey)}catch(e){bootErr(e)}
-    pullSales();pullTours(true);loadPins();
+    pullSales();pullTours(true);loadPins();setTimeout(()=>syncTick(),3000);// the first look at the version tags (a new KAPAK of this day is noticed from then on)
     try{await refreshLive()}catch(e){if(e.message==='401')throw e;bootErr(e)}setInterval(()=>refreshLive().catch(bootErr),5*60*1000);
   }catch(e){if(e.message!=='401'&&!((e instanceof TypeError||e instanceof ReferenceError)&&!/fetch|network|load failed/i.test(e.message))){$('#modePill').textContent='Нет связи с сервером. Проверьте интернет и обновите страницу.';loadDay(null);showLogin('Не удалось войти: '+e.message+'. Введите пароль ещё раз.')}else if(e.message!=='401')bootErr(e)}
 }
@@ -2841,6 +2841,8 @@ function loadDay(k){
   dayKey=k;DAY=DAYS[k];store.set('day',k);
   assign=store.get('assign_'+k,k==='15.10'?{"BUS 10":{plate:"35 CVL 346",phone:"0553 573 61 69",driver:""},"BUS 12":{plate:"07 CJD 855",phone:"0554 407 82 82",driver:""},"BUS 13":{plate:"07 GLE 03",phone:"0552 169 14 75",driver:""},"BUS 6":{plate:"07 BJH 898",phone:"0533 680 38 05",driver:""},"MİNİ 4":{plate:"34 BK 1708",phone:"0532 515 44 65",driver:""},"MİNİ 10":{plate:"19 TT 077",phone:"0532 177 87 57",driver:""}}:{});
   met=store.get('met_'+k,{});contacts=store.get('contacts_'+k,null);SENT=store.get('sent_'+k,{});SENTD=store.get('sentd_'+k,{});
+  // marks kept on this phone belong to one copy of the KAPAK; after a new upload the numbering may differ — then the server's (already moved) marks are taken
+  if(DAY.savedAt&&store.get('metv_'+k,'')!==DAY.savedAt){if(store.get('metv_'+k,''))met={};store.set('metv_'+k,DAY.savedAt)}
   if(DAY.assign)assign=Object.assign({},assign,DAY.assign);if(DAY.met)met=Object.assign({},met,DAY.met);
   ETA=Object.assign({},store.get('eta_'+k,{}),DAY.eta||{});
   EXTRA=Object.assign({},store.get('extra_'+k,{}),DAY.manual||{});if(typeof xClose==='function'&&xEdit)xClose();applyExtra();
@@ -3744,6 +3746,8 @@ async function syncTick(force){if(!SERVER||SYNC.busy||(document.hidden&&!force))
     const ch=(o,n)=>full||(SYNC[o]||{})[n]!==(r[o]||{})[n];
     if(SYNC.d!==k){SYNC.v={};SYNC.d=k}
     const run=[];
+    // the office uploaded a new KAPAK for this day: take it (otherwise this phone marks on the old copy)
+    if(k&&SYNC.v.__day&&r.v&&r.v.__day&&SYNC.v.__day!==r.v.__day)run.push(reloadDay(k));
     if(k){if(ch('v','eta'))run.push(pullEta());if(ch('v','met'))run.push(pullMarks());if(ch('v','extra'))run.push(pullExtra());if(ch('v','assign')){lastAssignPull=0;run.push(pullAssign())}}
     if(ch('g','reports'))run.push(pullReports(true));if(ch('g','prices')||ch('g','sales'))run.push(pullSales());if(ch('g','tours')||ch('g','tourmarks'))run.push(pullTours('sync'));
     // a piece that could not be taken right now (this phone saved it a moment ago) is retried on the next tick
@@ -3751,6 +3755,8 @@ async function syncTick(force){if(!SERVER||SYNC.busy||(document.hidden&&!force))
     keep(nv,'met',Date.now()-lastLocalMark<5000);keep(nv,'extra',Date.now()-xLastSave<8000||xEdit);keep(nv,'assign',Date.now()-lastAssignSave<15000);
     keep(ng,'tours',Date.now()-tLastSave<8000);keep(ng,'tourmarks',Date.now()-tLastSave<8000);
     SYNC.g=ng;SYNC.v=nv;await Promise.all(run)}catch(e){}finally{SYNC.busy=false}}
+async function reloadDay(k){try{const r=await api('GET','/api/day?d='+encodeURIComponent(k));if(!r.day)return;
+  const keepView=window.scrollY;DAYS[k]=Object.assign(r.day,{key:k});if(dayKey===k){loadDay(k);window.scrollTo(0,keepView);toast('KAPAK дня обновлён в офисе — список у вас тоже обновлён')}}catch(e){}}
 let syncN=0;setInterval(()=>{syncN++;if(ROLE!=='guide'||syncN%2===0)syncTick()},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTick()});
 
